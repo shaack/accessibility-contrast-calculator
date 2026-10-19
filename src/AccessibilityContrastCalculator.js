@@ -7,6 +7,8 @@ import {I18n} from "cm-web-modules/src/i18n/I18n.js"
 
 export class AccessibilityContrastCalculator extends HTMLElement {
 
+    static STORAGE_KEY = 'accessibility-contrast-calculator'
+
     constructor() {
         super()
         this._initialized = false
@@ -53,8 +55,9 @@ export class AccessibilityContrastCalculator extends HTMLElement {
         if (this._initialized) return
         this._initialized = true
 
-        const initBg = this.getAttribute('bg') || '#ca8b8a'
-        const initFg = this.getAttribute('fg') || '#010000'
+        const stored = this.#readStored()
+        const initBg = stored?.bg || this.getAttribute('bg') || '#ca8b8a'
+        const initFg = stored?.fg || this.getAttribute('fg') || '#010000'
 
         this.innerHTML = `
       <div class="card shadow-sm">
@@ -66,8 +69,8 @@ export class AccessibilityContrastCalculator extends HTMLElement {
               <div class="text-center">
                 <h6 class="text-muted mb-3">${this.i18n.t("backgroundLabel")}</h6>
                 <div class="d-flex align-items-center justify-content-center gap-3">
-                  <div class="border border-3 rounded-3 preview-bg" title="${this.i18n.t('pickBgColor')}" style="width:80px; height:80px; cursor:pointer;"></div>
-                  <input type="color" class="visually-hidden input-bg" value="${initBg}">
+                  <div class="border border-3 rounded-3 preview-bg d-flex align-items-center justify-content-center" title="${this.i18n.t('pickBgColor')}" style="width:80px; height:80px; cursor:pointer;"><i class="bi bi-eyedropper preview-bg-icon" style="font-size:1.4rem;" aria-hidden="true"></i></div>
+                  <input type="color" class="visually-hidden input-bg" value="${initBg}" tabindex="-1" aria-hidden="true">
                   <input type="text" class="form-control font-monospace fw-bold text-center input-bg-hex" value="${initBg}" style="width: 100px;">
                 </div>
               </div>
@@ -79,8 +82,8 @@ export class AccessibilityContrastCalculator extends HTMLElement {
               <div class="text-center">
                 <h6 class="text-muted mb-3">${this.i18n.t("foregroundLabel")}</h6>
                 <div class="d-flex align-items-center justify-content-center gap-3">
-                  <div class="border border-3 rounded-3 preview-fg" title="${this.i18n.t('pickFgColor')}" style="width:80px; height:80px; cursor:pointer;"></div>
-                  <input type="color" class="visually-hidden input-fg" value="${initFg}">
+                  <div class="border border-3 rounded-3 preview-fg d-flex align-items-center justify-content-center" title="${this.i18n.t('pickFgColor')}" style="width:80px; height:80px; cursor:pointer;"><i class="bi bi-eyedropper preview-fg-icon" style="font-size:1.4rem;" aria-hidden="true"></i></div>
+                  <input type="color" class="visually-hidden input-fg" value="${initFg}" tabindex="-1" aria-hidden="true">
                   <input type="text" class="form-control font-monospace fw-bold text-center input-fg-hex" value="${initFg}" style="width: 100px;">
                 </div>
               </div>
@@ -140,6 +143,8 @@ export class AccessibilityContrastCalculator extends HTMLElement {
         this.$fgHex = $('.input-fg-hex')
         this.$bgPreview = $('.preview-bg')
         this.$fgPreview = $('.preview-fg')
+        this.$bgPreviewIcon = $('.preview-bg-icon')
+        this.$fgPreviewIcon = $('.preview-fg-icon')
         this.$ratio = $('.contrast-ratio')
         this.$exLarge = $('.example-large')
         this.$exSmall = $('.example-small')
@@ -236,6 +241,28 @@ export class AccessibilityContrastCalculator extends HTMLElement {
         }
     }
 
+    // The chosen colors survive a reload. Storage can be blocked or full,
+    // in that case the component just keeps working without it.
+    #readStored() {
+        if (this.getAttribute('storage') === 'false') return null
+        try {
+            const raw = window.localStorage.getItem(AccessibilityContrastCalculator.STORAGE_KEY)
+            const data = raw ? JSON.parse(raw) : null
+            return data && /^#[0-9a-f]{6}$/i.test(data.bg ?? '') && /^#[0-9a-f]{6}$/i.test(data.fg ?? '') ? data : null
+        } catch (e) {
+            return null
+        }
+    }
+
+    #store(bg, fg) {
+        if (this.getAttribute('storage') === 'false') return
+        try {
+            window.localStorage.setItem(AccessibilityContrastCalculator.STORAGE_KEY, JSON.stringify({bg, fg}))
+        } catch (e) {
+            // kein Speicher verfügbar, etwa im privaten Fenster
+        }
+    }
+
     #setBadge(el, ok) {
         el.innerHTML = ok ? '<i class="bi bi-check"></i>' : '<i class="bi bi-x"></i>'
         el.classList.remove('bg-success', 'bg-danger')
@@ -245,9 +272,11 @@ export class AccessibilityContrastCalculator extends HTMLElement {
     #update() {
         const bg = this.$bgPicker.value, fg = this.$fgPicker.value
 
-        // Sync previews
+        // Sync previews, each icon in the other color so it stays visible
         this.$bgPreview.style.backgroundColor = bg
         this.$fgPreview.style.backgroundColor = fg
+        this.$bgPreviewIcon.style.color = fg
+        this.$fgPreviewIcon.style.color = bg
 
         // Example boxes and text
         this.$exLarge.style.backgroundColor = bg
@@ -267,6 +296,8 @@ export class AccessibilityContrastCalculator extends HTMLElement {
         if (status === 'EXCELLENT') this.$ratio.classList.add('text-success')
         else if (status === 'GOOD') this.$ratio.classList.add('text-secondary')
         else this.$ratio.classList.add('text-danger')
+
+        this.#store(bg, fg)
 
         // WCAG badges
         this.#setBadge(this.$badgeLargeAA, ColorUtils.isWcagCompliant('AA', true, ratio))
