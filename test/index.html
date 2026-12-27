@@ -8,6 +8,7 @@
 <script type="importmap">
     {
         "imports": {
+            "cm-web-modules/": "../node_modules/cm-web-modules/",
             "teevi/": "../node_modules/teevi/"
         }
     }
@@ -16,6 +17,7 @@
 <script type="module">
     import {teevi} from "teevi/src/teevi.js"
     import "./TestColorUtils.js"
+    import "./TestAccessibilityContrastCalculator.js"
     teevi.run()
 </script>
 </body>
