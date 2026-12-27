@@ -56,8 +56,11 @@ export class AccessibilityContrastCalculator extends HTMLElement {
         this._initialized = true
 
         const stored = this.#readStored()
-        const initBg = stored?.bg || this.getAttribute('bg') || '#ca8b8a'
-        const initFg = stored?.fg || this.getAttribute('fg') || '#010000'
+        const bg = stored?.bg || this.getAttribute('bg') || '#ca8b8a'
+        const fg = stored?.fg || this.getAttribute('fg') || '#010000'
+        // Leave other CSS colors to the native color inputs.
+        const initBg = this.#normalizeHex(bg, bg)
+        const initFg = this.#normalizeHex(fg, fg)
 
         this.innerHTML = `
       <div class="card shadow-sm">
@@ -71,7 +74,7 @@ export class AccessibilityContrastCalculator extends HTMLElement {
                 <div class="d-flex align-items-center justify-content-center gap-3">
                   <div class="border border-3 rounded-3 preview-bg d-flex align-items-center justify-content-center" title="${this.i18n.t('pickBgColor')}" style="width:80px; height:80px; cursor:pointer;"><i class="bi bi-eyedropper preview-bg-icon" style="font-size:1.4rem;" aria-hidden="true"></i></div>
                   <input type="color" class="visually-hidden input-bg" value="${initBg}" tabindex="-1" aria-hidden="true">
-                  <input type="text" class="form-control font-monospace fw-bold text-center input-bg-hex" value="${initBg}" style="width: 100px;">
+                  <input type="text" class="form-control font-monospace fw-bold text-center input-bg-hex" value="${initBg}" style="width: 120px;">
                 </div>
               </div>
             </div>
@@ -84,7 +87,7 @@ export class AccessibilityContrastCalculator extends HTMLElement {
                 <div class="d-flex align-items-center justify-content-center gap-3">
                   <div class="border border-3 rounded-3 preview-fg d-flex align-items-center justify-content-center" title="${this.i18n.t('pickFgColor')}" style="width:80px; height:80px; cursor:pointer;"><i class="bi bi-eyedropper preview-fg-icon" style="font-size:1.4rem;" aria-hidden="true"></i></div>
                   <input type="color" class="visually-hidden input-fg" value="${initFg}" tabindex="-1" aria-hidden="true">
-                  <input type="text" class="form-control font-monospace fw-bold text-center input-fg-hex" value="${initFg}" style="width: 100px;">
+                  <input type="text" class="form-control font-monospace fw-bold text-center input-fg-hex" value="${initFg}" style="width: 120px;">
                 </div>
               </div>
             </div>
@@ -159,11 +162,11 @@ export class AccessibilityContrastCalculator extends HTMLElement {
         this.$bgPreview.addEventListener('click', () => this.$bgPicker.click())
         this.$fgPreview.addEventListener('click', () => this.$fgPicker.click())
         this.$bgPicker.addEventListener('input', () => {
-            this.$bgHex.value = this.$bgPicker.value
+            this.#setHex(this.$bgHex, this.$bgPicker.value)
             this.#update()
         })
         this.$fgPicker.addEventListener('input', () => {
-            this.$fgHex.value = this.$fgPicker.value
+            this.#setHex(this.$fgHex, this.$fgPicker.value)
             this.#update()
         })
 
@@ -187,12 +190,12 @@ export class AccessibilityContrastCalculator extends HTMLElement {
         if (name === 'bg') {
             const v = this.#normalizeHex(newVal)
             this.$bgPicker.value = v
-            this.$bgHex.value = v
+            this.#setHex(this.$bgHex, v)
             this.#update()
         } else if (name === 'fg') {
             const v = this.#normalizeHex(newVal)
             this.$fgPicker.value = v
-            this.$fgHex.value = v
+            this.#setHex(this.$fgHex, v)
             this.#update()
         }
     }
@@ -218,27 +221,34 @@ export class AccessibilityContrastCalculator extends HTMLElement {
         const bg = this.$bgPicker.value, fg = this.$fgPicker.value
         this.$bgPicker.value = fg
         this.$fgPicker.value = bg
-        this.$bgHex.value = fg
-        this.$fgHex.value = bg
+        this.#setHex(this.$bgHex, fg)
+        this.#setHex(this.$fgHex, bg)
         this.#update()
     }
 
-    #normalizeHex(h) {
+    #normalizeHex(h, fallback = '#000000') {
         h = (h || '').trim()
         if (!h.startsWith('#')) h = '#' + h
         if (/^#([A-Fa-f0-9]{3})$/.test(h)) h = `#${h[1]}${h[1]}${h[2]}${h[2]}${h[3]}${h[3]}`
-        return /^#([A-Fa-f0-9]{6})$/.test(h) ? h.toLowerCase() : '#000000'
+        return /^#([A-Fa-f0-9]{6})$/.test(h) ? h.toLowerCase() : fallback
+    }
+
+    #setHex(input, value) {
+        input.value = value
+        input.classList.remove('is-invalid')
+        input.removeAttribute('aria-invalid')
     }
 
     #validateHex(input, picker) {
-        const v = this.#normalizeHex(input.value)
-        if (/^#([a-f0-9]{6})$/.test(v)) {
-            input.classList.remove('is-invalid')
-            picker.value = v
-            this.#update()
-        } else {
+        const v = this.#normalizeHex(input.value, null)
+        if (!v) {
             input.classList.add('is-invalid')
+            input.setAttribute('aria-invalid', 'true')
+            return
         }
+        picker.value = v
+        this.#setHex(input, v)
+        this.#update()
     }
 
     // The chosen colors survive a reload. Storage can be blocked or full,
